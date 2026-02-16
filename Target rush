@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Target Rush Tournament</title>
+<style>
+body { margin:0; background:#111; overflow:hidden; font-family:Arial; color:white; }
+canvas { display:block; width:100vw; height:100vh; background:#222; }
+.center { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); text-align:center; }
+button { padding:12px 25px; font-size:18px; margin:10px; cursor:pointer; }
+#ui { position:absolute; top:10px; left:50%; transform:translateX(-50%); display:none; font-size:18px;}
+</style>
+</head>
+<body>
+
+<div id="menu" class="center">
+<h1>🎯 TARGET RUSH</h1>
+<button onclick="startGame()">START</button><br>
+<button onclick="showScore()">SCORE</button><br>
+<button onclick="showTournament()">TOURNAMENT</button>
+</div>
+
+<div id="ui">
+Score: <span id="score">0</span> |
+Lives: <span id="lives">0</span> |
+Tournament: <span id="currentTournament">-</span>
+</div>
+
+<div id="gameOver" class="center" style="display:none;">
+<h1>GAME OVER</h1>
+<button onclick="restartGame()">Restart</button>
+<button onclick="backToMenu()">Menu</button>
+</div>
+
+<canvas id="gameCanvas"></canvas>
+
+<script>
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+
+// FULLSCREEN setup
+function resizeCanvas(){
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+}
+window.addEventListener('resize', resizeCanvas);
+resizeCanvas();
+
+let targets = [];
+let score = 0;
+let lives = 3;
+let speed = 2;
+let gameRunning = false;
+
+const tournaments = {
+ "Daily": {lives:3, highscore:0},
+ "Weekly": {lives:5, highscore:0},
+ "Monthly": {lives:7, highscore:0}
+};
+
+let currentTournament = "Daily";
+
+// Load highscores from localStorage
+for(let t in tournaments){
+ tournaments[t].highscore = localStorage.getItem("tr_"+t) || 0;
+}
+
+// Sounds
+const hitSound = new Audio("https://actions.google.com/sounds/v1/cartoon/pop.ogg");
+const bonusSound = new Audio("https://actions.google.com/sounds/v1/cartoon/clang_and_wobble.ogg");
+
+function startGame(){
+ document.getElementById("menu").style.display="none";
+ document.getElementById("ui").style.display="block";
+ canvas.style.display="block";
+ score = 0;
+ lives = tournaments[currentTournament].lives;
+ speed = 2;
+ targets = [];
+ gameRunning = true;
+ document.getElementById("currentTournament").innerText = currentTournament;
+ updateUI();
+}
+
+function spawnTarget(){
+ if(!gameRunning) return;
+
+ let typeChance = Math.random();
+ let type="normal", color="red", radius=20, points=1;
+
+ // Scale radius by screen height
+ radius = radius * (canvas.height / 800);
+
+ if(typeChance < 0.1){ type="bonus"; color="lime"; points=5; bonusSound.play(); }
+ else if(typeChance < 0.18){ type="minus"; color="black"; points=-3; }
+ else if(typeChance < 0.23){ type="boss"; color="gold"; radius=35*(canvas.height/800); points=10; }
+
+ targets.push({x:Math.random()*canvas.width, y:-40, radius, color, points, type});
+}
+setInterval(spawnTarget, 800);
+
+setInterval(()=>{
+ if(gameRunning) speed += 0.5;
+}, 5000);
+
+// PRECISE CLICK DETECTION
+canvas.addEventListener("click", function(e){
+ if(!gameRunning) return;
+
+ // Transform click to canvas coordinates
+ const rect = canvas.getBoundingClientRect();
+ const scaleX = canvas.width / rect.width;
+ const scaleY = canvas.height / rect.height;
+ const mouseX = (e.clientX - rect.left) * scaleX;
+ const mouseY = (e.clientY - rect.top) * scaleY;
+
+ targets = targets.filter(t=>{
+  const dist = Math.hypot(mouseX - t.x, mouseY - t.y);
+  if(dist < t.radius){
+   score += t.points;
+   if(score<0) score=0;
+   updateUI();
+   if(t.type==="bonus") bonusSound.play(); else hitSound.play();
+   return false; // remove target
+  }
+  return true;
+ });
+});
+
+function update(){
+ ctx.clearRect(0,0,canvas.width,canvas.height);
+
+ targets.forEach(t=>{
+  t.y += speed;
+  if(t.y > canvas.height){
+   if(t.type !== "bonus") lives--;
+   updateUI();
+   if(lives <=0) endGame();
+  }
+  ctx.beginPath();
+  ctx.arc(t.x,t.y,t.radius,0,Math.PI*2);
+  ctx.fillStyle=t.color;
+  ctx.fill();
+ });
+
+ targets = targets.filter(t=>t.y<canvas.height);
+ requestAnimationFrame(update);
+}
+
+function updateUI(){
+ document.getElementById("score").innerText = score;
+ document.getElementById("lives").innerText = lives;
+}
+
+function endGame(){
+ gameRunning=false;
+ if(score > tournaments[currentTournament].highscore){
+  tournaments[currentTournament].highscore = score;
+  localStorage.setItem("tr_"+currentTournament, score);
+ }
+ document.getElementById("gameOver").style.display="block";
+}
+
+function restartGame(){
+ document.getElementById("gameOver").style.display="none";
+ startGame();
+}
+
+function backToMenu(){
+ document.getElementById("gameOver").style.display="none";
+ document.getElementById("ui").style.display="none";
+ canvas.style.display="none";
+ document.getElementById("menu").style.display="block";
+}
+
+function showScore(){
+ let msg="Highscores per tournament:\n";
+ for(let t in tournaments){ msg += t+": "+tournaments[t].highscore+"\n"; }
+ alert(msg);
+}
+
+function showTournament(){
+ let options="Select tournament:\n1. Daily\n2. Weekly\n3. Monthly";
+ let choice = prompt(options,"1");
+ if(choice=="1") currentTournament="Daily";
+ else if(choice=="2") currentTournament="Weekly";
+ else if(choice=="3") currentTournament="Monthly";
+ alert("You selected "+currentTournament+" tournament!");
+}
+
+update();
+</script>
+
+</body>
+</html>
